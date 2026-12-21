@@ -17,6 +17,8 @@
 #include <linux/rtc.h>
 #include <linux/mfd/mt6397/rtc.h>
 
+#define MTK_RTC_YEAR_OFFSET	(1968 - 1900)
+
 static int mtk_rtc_write_trigger(struct mt6397_rtc *rtc)
 {
 	int ret;
@@ -100,6 +102,7 @@ static int mtk_rtc_read_time(struct device *dev, struct rtc_time *tm)
 	/* HW register start mon/wday from one, but tm_mon/tm_wday start from zero. */
 	tm->tm_mon--;
 	tm->tm_wday--;
+	tm->tm_year += MTK_RTC_YEAR_OFFSET;
 
 exit:
 	return ret;
@@ -113,6 +116,7 @@ static int mtk_rtc_set_time(struct device *dev, struct rtc_time *tm)
 
 	tm->tm_mon++;
 	tm->tm_wday++;
+	tm->tm_year -= MTK_RTC_YEAR_OFFSET;
 
 	data[RTC_OFFSET_SEC] = tm->tm_sec;
 	data[RTC_OFFSET_MIN] = tm->tm_min;
@@ -169,6 +173,7 @@ static int mtk_rtc_read_alarm(struct device *dev, struct rtc_wkalrm *alm)
 	tm->tm_year = data[RTC_OFFSET_YEAR] & RTC_AL_YEA_MASK;
 
 	tm->tm_mon--;
+	tm->tm_year += MTK_RTC_YEAR_OFFSET;
 
 	return 0;
 err_exit:
@@ -184,6 +189,7 @@ static int mtk_rtc_set_alarm(struct device *dev, struct rtc_wkalrm *alm)
 	u16 data[RTC_OFFSET_COUNT];
 
 	tm->tm_mon++;
+	tm->tm_year -= MTK_RTC_YEAR_OFFSET;
 
 	mutex_lock(&rtc->lock);
 	ret = regmap_bulk_read(rtc->regmap, rtc->addr_base + RTC_AL_SEC,
@@ -371,10 +377,8 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	device_init_wakeup(&pdev->dev, true);
 
 	rtc->rtc_dev->ops = &mtk_rtc_ops;
-	rtc->rtc_dev->range_min = RTC_TIMESTAMP_BEGIN_1900;
-	rtc->rtc_dev->range_max = mktime64(2027, 12, 31, 23, 59, 59);
-	rtc->rtc_dev->start_secs = mktime64(1968, 1, 2, 0, 0, 0);
-	rtc->rtc_dev->set_start_time = true;
+	rtc->rtc_dev->range_min = mktime64(1968, 1, 1, 0, 0, 0);
+	rtc->rtc_dev->range_max = mktime64(2095, 12, 31, 23, 59, 59);
 
 	ret = devm_rtc_register_device(rtc->rtc_dev);
 	if (ret)
